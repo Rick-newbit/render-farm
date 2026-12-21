@@ -1,0 +1,33 @@
+name: render
+on:
+  workflow_dispatch:
+    inputs:
+      job:
+        description: job id
+        required: true
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "jobs/${{ inputs.job }}" }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: decrypt
+        env: { KEY: "${{ secrets.FARM_KEY }}" }
+        run: |
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in job.enc -out job.tgz
+          mkdir w && tar xzf job.tgz -C w && rm job.tgz
+      - name: render
+        working-directory: w
+        run: bash run.sh > /tmp/log.txt 2>&1 || (tail -c 3000 /tmp/log.txt | openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -a; exit 1)
+        env: { KEY: "${{ secrets.FARM_KEY }}" }
+      - name: encrypt and push output
+        env: { KEY: "${{ secrets.FARM_KEY }}" }
+        run: |
+          tar czf out.tgz -C w out
+          openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -in out.tgz -out out.enc
+          git config user.name farm && git config user.email farm@users.noreply.github.com
+          git checkout --orphan "out/${{ inputs.job }}"
+          git rm -rq --cached . && git add -f out.enc && git commit -qm out && git push -q origin "out/${{ inputs.job }}"
