@@ -1,12 +1,16 @@
 name: render
+# Builds (renders) a Remotion video project pushed to the jobs/<id> branch.
 on:
   workflow_dispatch:
     inputs:
       job:
-        description: job id
+        description: project branch suffix
         required: true
 permissions:
   contents: write
+concurrency:
+  group: render
+  cancel-in-progress: false
 jobs:
   render:
     runs-on: ubuntu-latest
@@ -18,20 +22,10 @@ jobs:
         with: { node-version: 22 }
       - name: tools
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-cjk fonts-noto-color-emoji >/dev/null
-      - name: decrypt
-        env: { KEY: "${{ secrets.FARM_KEY }}" }
+      - name: build video
+        run: bash run.sh
+      - name: publish output
         run: |
-          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:KEY -in job.enc -out job.tgz
-          mkdir w && tar xzf job.tgz -C w && rm job.tgz
-      - name: render
-        working-directory: w
-        run: bash run.sh > /tmp/log.txt 2>&1 || (tail -c 3000 /tmp/log.txt | openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -a; exit 1)
-        env: { KEY: "${{ secrets.FARM_KEY }}" }
-      - name: encrypt and push output
-        env: { KEY: "${{ secrets.FARM_KEY }}" }
-        run: |
-          tar czf out.tgz -C w out
-          openssl enc -aes-256-cbc -pbkdf2 -pass env:KEY -in out.tgz -out out.enc
           git config user.name farm && git config user.email farm@users.noreply.github.com
-          git checkout --orphan "out/${{ inputs.job }}"
-          git rm -rq --cached . && git add -f out.enc && git commit -qm out && git push -q origin "out/${{ inputs.job }}"
+          mv out /tmp/out && git checkout --orphan "out/${{ inputs.job }}" && git rm -rq --cached . && rm -rf ./* && cp -r /tmp/out ./out
+          git add -f out && git commit -qm "render output" && git push -q origin "out/${{ inputs.job }}"
