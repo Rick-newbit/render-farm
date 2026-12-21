@@ -5,6 +5,8 @@ on:
       job:
         description: job id
         required: true
+permissions:
+  contents: write
 jobs:
   render:
     runs-on: ubuntu-latest
