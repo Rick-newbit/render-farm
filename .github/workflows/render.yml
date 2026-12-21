@@ -16,6 +16,8 @@ jobs:
         with: { ref: "jobs/${{ inputs.job }}" }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-cjk fonts-noto-color-emoji >/dev/null
       - name: decrypt
         env: { KEY: "${{ secrets.FARM_KEY }}" }
         run: |
